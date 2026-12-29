@@ -74,20 +74,10 @@ jobs:
               boolean on = getSharedPreferences("m", 0).getBoolean("on", true);
               saklar.setChecked(on);
               info.setText((layanan ? "✅ Aksesibilitas aktif" : "❌ Aksesibilitas belum aktif")
-                + (ada ? "
-          ✅ MIDI tersambung" : "
-          ❌ MIDI belum tersambung")
-                + (pas ? "
-          ✅ Sudah kalibrasi" : "
-          ❌ Belum kalibrasi")
-                + (TapService.terakhir < 0 ? "
-          Nada terakhir: -" : "
-          Nada terakhir: nomor " + TapService.terakhir)
-                + (layanan && ada && pas && on ? "
-
-          SIAP DIGUNAKAN" : "
-
-          Belum siap"));
+                + (ada ? "\n✅ MIDI tersambung" : "\n❌ MIDI belum tersambung")
+                + (pas ? "\n✅ Sudah kalibrasi" : "\n❌ Belum kalibrasi")
+                + (TapService.terakhir < 0 ? "\nNada terakhir: -" : "\nNada terakhir: nomor " + TapService.terakhir)
+                + (layanan && ada && pas && on ? "\n\nSIAP DIGUNAKAN" : "\n\nBelum siap"));
             }
             @Override protected void onResume() { super.onResume(); ui.post(detak); }
             @Override protected void onCreate(Bundle b) {
