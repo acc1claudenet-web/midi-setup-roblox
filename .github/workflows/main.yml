@@ -33,7 +33,6 @@ jobs:
               <activity android:name=".MainActivity" android:exported="true">
                 <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
               </activity>
-              <activity android:name=".TestActivity" android:screenOrientation="sensorLandscape"/>
               <service android:name=".TapService" android:exported="true" android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
                 <intent-filter><action android:name="android.accessibilityservice.AccessibilityService"/></intent-filter>
                 <meta-data android:name="android.accessibilityservice" android:resource="@xml/tap"/>
@@ -57,7 +56,6 @@ jobs:
           import android.widget.*;
 
           public class MainActivity extends Activity {
-            private EditText jumlah;
             private TextView info;
             private Switch saklar;
             private final android.os.Handler ui = new android.os.Handler(android.os.Looper.getMainLooper());
@@ -86,105 +84,22 @@ jobs:
               l.setOrientation(LinearLayout.VERTICAL);
               l.setPadding(48, 48, 48, 48);
               TextView t = new TextView(this);
-              t.setText("1. Isi jumlah tuts PUTIH yang terlihat di game (61 tuts = 36).\n2. Aktifkan MIDI Tap di Aksesibilitas.\n3. Colok keyboard MIDI, buka Virtual Piano.\n4. Tahan tombol melayang untuk kalibrasi.\nKetuk tombol itu untuk ON/OFF.");
-              jumlah = new EditText(this);
-              jumlah.setInputType(InputType.TYPE_CLASS_NUMBER);
-              jumlah.setText(String.valueOf(getSharedPreferences("m", 0).getInt("n", 36)));
+              t.setText("1. Aktifkan MIDI Tap di Aksesibilitas.\n2. Colok keyboard MIDI, buka piano di game.\n3. Tahan tombol bulat untuk atur area tuts.\nKetuk = ON/OFF, geser = pindah.");
               Button btn = new Button(this);
               btn.setText("Buka Aksesibilitas");
-              btn.setOnClickListener(v -> { simpan(); startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)); });
-              Button tes = new Button(this);
-              tes.setText("Tes tombol (tanpa suara)");
-              tes.setOnClickListener(v -> { simpan(); startActivity(new Intent(this, TestActivity.class)); });
+              btn.setOnClickListener(v -> { startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)); });
               info = new TextView(this);
               info.setTextSize(18);
               info.setPadding(0, 24, 0, 24);
               saklar = new Switch(this);
               saklar.setText("MIDI Tap ON/OFF");
               saklar.setOnClickListener(v -> getSharedPreferences("m", 0).edit().putBoolean("on", saklar.isChecked()).apply());
-              l.addView(info); l.addView(saklar); l.addView(t); l.addView(jumlah); l.addView(btn); l.addView(tes);
+              l.addView(info); l.addView(saklar); l.addView(t); l.addView(btn);
               ScrollView s = new ScrollView(this);
               s.addView(l);
               setContentView(s);
             }
-            private void simpan() {
-              int n = 36;
-              try { n = Integer.parseInt(jumlah.getText().toString()); } catch (NumberFormatException e) {}
-              getSharedPreferences("m", 0).edit().putInt("n", Math.max(8, Math.min(52, n))).apply();
-            }
-            @Override protected void onPause() { ui.removeCallbacks(detak); simpan(); super.onPause(); }
-          }
-          EOF
-          cat > app/src/main/java/com/shioo/miditap/TestActivity.java <<'EOF'
-          package com.shioo.miditap;
-          import android.app.Activity;
-          import android.content.Context;
-          import android.graphics.*;
-          import android.os.Bundle;
-          import android.view.*;
-          import java.util.*;
-
-          public class TestActivity extends Activity {
-            @Override protected void onCreate(Bundle b) {
-              super.onCreate(b);
-              setContentView(new Piano(this));
-            }
-
-            class Piano extends View {
-              private static final String HURUF = "1!2@34$5%6^78*9(0qQwWeErtTyYuiIoOpPasSdDfgGhHjJklLzZxcCvVbBnm";
-              private final Paint c = new Paint(Paint.ANTI_ALIAS_FLAG);
-              private final Set<Integer> turun = new HashSet<>();
-              private final int n = getSharedPreferences("m", 0).getInt("n", 36);
-              Piano(Context x) { super(x); }
-
-              private boolean hitam(int i) { int k = i % 12; return k == 1 || k == 3 || k == 6 || k == 8 || k == 10; }
-
-              private RectF kotak(int i) {
-                int w = 0;
-                for (int j = 0; j < i; j++) if (!hitam(j)) w++;
-                float l = getWidth() / (float) n, atas = getHeight() * 0.35f;
-                if (hitam(i)) return new RectF(w * l - l * 0.3f, atas, w * l + l * 0.3f, atas + getHeight() * 0.38f);
-                return new RectF(w * l, atas, (w + 1) * l, getHeight() * 0.95f);
-              }
-
-              private int total() { return (n - 1) / 7 * 12 + new int[]{0, 2, 4, 5, 7, 9, 11}[(n - 1) % 7] + 1; }
-
-              @Override protected void onDraw(Canvas k) {
-                k.drawColor(0xFF15171F);
-                c.setTextAlign(Paint.Align.CENTER);
-                for (int lapis = 0; lapis < 2; lapis++) for (int i = 0; i < total(); i++) {
-                  if (hitam(i) != (lapis == 1)) continue;
-                  RectF r = kotak(i);
-                  c.setColor(turun.contains(i) ? 0xFFFFB84D : lapis == 1 ? 0xFF222222 : 0xFFF4F0E6);
-                  k.drawRect(r, c);
-                  c.setStyle(Paint.Style.STROKE); c.setColor(0xFF555555); k.drawRect(r, c); c.setStyle(Paint.Style.FILL);
-                  c.setColor(lapis == 1 ? 0xFFFFFFFF : 0xFF333333);
-                  c.setTextSize(r.width() * 0.5f);
-                  if (i < HURUF.length()) k.drawText(HURUF.substring(i, i + 1), r.centerX(), r.bottom - 14, c);
-                }
-                c.setColor(0xFFFFFFFF); c.setTextSize(44);
-                k.drawText("Ditekan: " + turun.size() + " tuts", getWidth() / 2f, getHeight() * 0.2f, c);
-              }
-
-              private int cari(float x, float y) {
-                for (int i = 0; i < total(); i++) if (hitam(i) && kotak(i).contains(x, y)) return i;
-                for (int i = 0; i < total(); i++) if (!hitam(i) && kotak(i).contains(x, y)) return i;
-                return -1;
-              }
-
-              @Override public boolean onTouchEvent(MotionEvent e) {
-                turun.clear();
-                int aksi = e.getActionMasked();
-                if (aksi != MotionEvent.ACTION_UP && aksi != MotionEvent.ACTION_CANCEL)
-                  for (int p = 0; p < e.getPointerCount(); p++) {
-                    if (aksi == MotionEvent.ACTION_POINTER_UP && p == e.getActionIndex()) continue;
-                    int i = cari(e.getX(p), e.getY(p));
-                    if (i >= 0) turun.add(i);
-                  }
-                invalidate();
-                return true;
-              }
-            }
+            @Override protected void onPause() { ui.removeCallbacks(detak); super.onPause(); }
           }
           EOF
           cat > app/src/main/java/com/shioo/miditap/TapService.java <<'EOF'
@@ -192,8 +107,11 @@ jobs:
           import android.accessibilityservice.AccessibilityService;
           import android.accessibilityservice.GestureDescription;
           import android.content.SharedPreferences;
+          import android.graphics.Canvas;
+          import android.graphics.Paint;
           import android.graphics.Path;
           import android.graphics.PixelFormat;
+          import android.graphics.RectF;
           import android.media.midi.*;
           import android.os.Handler;
           import android.os.Looper;
@@ -212,7 +130,7 @@ jobs:
             private Map<Integer, GestureDescription.StrokeDescription> jalan = new HashMap<>();
             private final Map<Integer, MidiDevice> alat = new HashMap<>();
             private WindowManager wm;
-            private Button tombol;
+            private Tombol tombol;
             private View lapisan;
             private boolean sibuk = false;
             static TapService hidup;
@@ -222,14 +140,14 @@ jobs:
 
             @Override protected void onServiceConnected() {
               wm = (WindowManager) getSystemService(WINDOW_SERVICE);
-              tombol = new Button(this);
               hidup = this;
-              tombol.setAlpha(0.8f);
-              tombol.setOnClickListener(v -> { getSharedPreferences("m", 0).edit().putBoolean("on", !aktif()).apply(); antre.clear(); ditekan.clear(); segarkan(); });
-              tombol.setOnLongClickListener(v -> { kalibrasi(); return true; });
-              WindowManager.LayoutParams p = param(-2, -2);
-              p.gravity = Gravity.TOP | Gravity.RIGHT;
-              wm.addView(tombol, p);
+            tombol = new Tombol();
+            int d = (int) (58 * getResources().getDisplayMetrics().density);
+            WindowManager.LayoutParams p = param(d, d);
+            p.gravity = Gravity.TOP | Gravity.LEFT;
+            p.x = getSharedPreferences("m", 0).getInt("bx", 20);
+            p.y = getSharedPreferences("m", 0).getInt("by", 200);
+            wm.addView(tombol, p);
               ui.post(detak);
               midi = (MidiManager) getSystemService(MIDI_SERVICE);
               if (midi == null) { pesan("HP ini tidak mendukung MIDI"); return; }
@@ -247,14 +165,10 @@ jobs:
 
             private boolean aktif() { return getSharedPreferences("m", 0).getBoolean("on", true); }
 
-            private void segarkan() {
-              boolean ada = !alat.isEmpty(), pas = getSharedPreferences("m", 0).contains("x0");
-              String t = !aktif() ? "OFF" : !ada ? "NO MIDI" : !pas ? "KALIBRASI" : "SIAP";
-              if (!aktif()) { antre.clear(); ditekan.clear(); }
-              tombol.setText(t);
-              tombol.setBackgroundColor(!aktif() ? 0xFFB3261E : t.equals("SIAP") ? 0xFF1E7D32 : 0xFF9A6B00);
-              tombol.setTextColor(0xFFFFFFFF);
-            }
+          private void segarkan() {
+            if (!aktif()) { antre.clear(); ditekan.clear(); }
+            if (tombol != null) tombol.invalidate();
+          }
 
             private WindowManager.LayoutParams param(int w, int h) {
               return new WindowManager.LayoutParams(w, h, WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
@@ -302,20 +216,22 @@ jobs:
               if (!aktif() || lapisan != null) return;
               ditekan.add(nada);
               antre.add(nada);
-              if (!sibuk) { sibuk = true; ui.postDelayed(this::kirim, 8); }
+              if (!sibuk) { sibuk = true; ui.postDelayed(this::kirim, 18); }
             }
 
-            private float[] posisi(int nada) {
-              SharedPreferences s = getSharedPreferences("m", 0);
-              if (!s.contains("x0")) return null;
-              int n = s.getInt("n", 36);
-              int atas = 36 + (n - 1) / 7 * 12 + new int[]{0, 2, 4, 5, 7, 9, 11}[(n - 1) % 7];
-              if (nada < 36 || nada > atas) return null;
-              int k = nada % 12, wi = (nada - 36) / 12 * 7 + PUTIH[k];
-              float x0 = s.getFloat("x0", 0), lebar = (s.getFloat("x1", 0) - x0) / (n - 1);
-              if (HITAM[k]) return new float[]{x0 + (wi + 0.5f) * lebar, s.getFloat("yh", 0)};
-              return new float[]{x0 + wi * lebar, s.getFloat("yp", 0)};
-            }
+          private int urutan(int nada) { return nada / 12 * 7 + PUTIH[nada % 12]; }
+          private int nadaPutih(int w) { return w / 7 * 12 + new int[]{0, 2, 4, 5, 7, 9, 11}[w % 7]; }
+          
+          private float[] posisi(int nada) {
+            SharedPreferences s = getSharedPreferences("m", 0);
+            if (!s.contains("x0")) return null;
+            int n = s.getInt("n", 52), bawah = s.getInt("low", 21);
+            if (nada < bawah || nada > nadaPutih(urutan(bawah) + n - 1)) return null;
+            int wi = urutan(nada) - urutan(bawah);
+            float x0 = s.getFloat("x0", 0), lebar = (s.getFloat("x1", 0) - x0) / (n - 1);
+            if (HITAM[nada % 12]) return new float[]{x0 + (wi + 0.5f) * lebar, s.getFloat("yh", 0)};
+            return new float[]{x0 + wi * lebar, s.getFloat("yp", 0)};
+          }
 
             private Path titik(float[] q) {
               Path p = new Path();
@@ -363,35 +279,170 @@ jobs:
               sibuk = false;
             }
 
-            private void kalibrasi() {
-              if (lapisan != null) return;
-              antre.clear();
-              ditekan.clear();
-              final String[] tanya = {"Ketuk tuts PUTIH paling KIRI (bagian bawah)", "Ketuk tuts PUTIH paling KANAN (bagian bawah)", "Ketuk salah satu tuts HITAM"};
-              final float[] x = new float[3], y = new float[3];
-              final int[] langkah = {0};
-              TextView t = new TextView(this);
-              t.setText(tanya[0]);
-              t.setTextSize(20);
-              t.setTextColor(0xFFFFFFFF);
-              t.setBackgroundColor(0x66000000);
-              t.setGravity(Gravity.CENTER_HORIZONTAL);
-              t.setPadding(0, 80, 0, 0);
-              t.setOnTouchListener((v, e) -> {
-                if (e.getAction() != MotionEvent.ACTION_UP) return true;
-                int i = langkah[0]++;
-                x[i] = e.getRawX(); y[i] = e.getRawY();
-                if (i < 2) { t.setText(tanya[i + 1]); return true; }
-                getSharedPreferences("m", 0).edit().putFloat("x0", x[0]).putFloat("x1", x[1])
-                  .putFloat("yp", (y[0] + y[1]) / 2).putFloat("yh", y[2]).apply();
-                wm.removeView(lapisan);
-                lapisan = null;
-                pesan("Kalibrasi tersimpan");
-                return true;
-              });
-              lapisan = t;
-              wm.addView(t, param(-1, -1));
+          private void kalibrasi() {
+            if (lapisan != null) return;
+            antre.clear();
+            ditekan.clear();
+            lapisan = new Editor();
+            wm.addView(lapisan, param(-1, -1));
+          }
+          
+          private void tutupEditor() { wm.removeView(lapisan); lapisan = null; segarkan(); }
+          
+          private class Tombol extends View {
+            private final Paint c = new Paint(Paint.ANTI_ALIAS_FLAG);
+            private float ax, ay;
+            private int px, py;
+            private boolean geser, lama;
+            private final Runnable tahan = () -> { lama = true; kalibrasi(); };
+            Tombol() { super(TapService.this); }
+          
+            @Override protected void onDraw(Canvas k) {
+              boolean pas = getSharedPreferences("m", 0).contains("x0");
+              int warna = !aktif() ? 0xFF616161 : alat.isEmpty() ? 0xFFEF6C00 : !pas ? 0xFF7B1FA2 : 0xFF00897B;
+              float r = getWidth() / 2f;
+              c.setColor(0xCC15171F); k.drawCircle(r, r, r, c);
+              c.setColor(warna); k.drawCircle(r, r, r * 0.82f, c);
+              c.setColor(0xFFFFFFFF); c.setTextAlign(Paint.Align.CENTER);
+              c.setTextSize(r * 0.9f);
+              k.drawText("\u266B", r, r * 1.1f, c);
+              c.setTextSize(r * 0.32f);
+              k.drawText(!aktif() ? "OFF" : alat.isEmpty() ? "NO MIDI" : !pas ? "ATUR" : "SIAP", r, r * 1.55f, c);
             }
+          
+            @Override public boolean onTouchEvent(MotionEvent e) {
+              WindowManager.LayoutParams p = (WindowManager.LayoutParams) getLayoutParams();
+              switch (e.getActionMasked()) {
+                case MotionEvent.ACTION_DOWN:
+                  ax = e.getRawX(); ay = e.getRawY(); px = p.x; py = p.y; geser = false; lama = false;
+                  ui.postDelayed(tahan, 600);
+                  break;
+                case MotionEvent.ACTION_MOVE:
+                  float dx = e.getRawX() - ax, dy = e.getRawY() - ay;
+                  if (!geser && Math.hypot(dx, dy) < 20) break;
+                  geser = true; ui.removeCallbacks(tahan);
+                  p.x = px + (int) dx; p.y = py + (int) dy;
+                  wm.updateViewLayout(this, p);
+                  break;
+                case MotionEvent.ACTION_UP:
+                  ui.removeCallbacks(tahan);
+                  if (geser) getSharedPreferences("m", 0).edit().putInt("bx", p.x).putInt("by", p.y).apply();
+                  else if (!lama) { getSharedPreferences("m", 0).edit().putBoolean("on", !aktif()).apply(); segarkan(); }
+                  break;
+                case MotionEvent.ACTION_CANCEL:
+                  ui.removeCallbacks(tahan);
+                  break;
+              }
+              return true;
+            }
+          }
+          
+          private class Editor extends View {
+            private final Paint c = new Paint(Paint.ANTI_ALIAS_FLAG);
+            private final int[][] preset = {{52, 21}, {45, 28}, {36, 36}, {29, 36}};
+            private final int[] asal = new int[2];
+            private final RectF kotak;
+            private final RectF[] btn = new RectF[10];
+            private int n, low, pegang = 0;
+            private float lx, ly;
+          
+            Editor() {
+              super(TapService.this);
+              SharedPreferences s = getSharedPreferences("m", 0);
+              float w = getResources().getDisplayMetrics().widthPixels, h = getResources().getDisplayMetrics().heightPixels;
+              n = s.getInt("n", 52); low = s.getInt("low", 21);
+              kotak = new RectF(0, h * 0.6f, w, h * 0.98f);
+              if (s.contains("x0")) {
+                float x0 = s.getFloat("x0", 0), x1 = s.getFloat("x1", w), yp = s.getFloat("yp", 0), yh = s.getFloat("yh", 0);
+                float l = (x1 - x0) / (n - 1), t = (yp - yh) / 0.55f, atas = yh - t * 0.3f;
+                kotak.set(x0 - l / 2, atas, x1 + l / 2, atas + t);
+              }
+              float m = w / 2;
+              float[][] r = {{-440, 90, -340}, {-330, 90, -110}, {-100, 90, 0}, {20, 90, 120}, {130, 90, 350}, {360, 90, 460},
+                {-250, 210, -10}, {10, 210, 250},
+              {-360, 330, -10}, {10, 330, 360}};
+              for (int i = 0; i < 10; i++) btn[i] = new RectF(m + r[i][0], r[i][1], m + r[i][2], r[i][1] + 90);
+            }
+          
+            private String nama(int m) { return new String[]{"C","C#","D","D#","E","F","F#","G","G#","A","A#","B"}[m % 12] + (m / 12 - 1); }
+          
+            private int atasNada() { return nadaPutih(urutan(low) + n - 1); }
+          
+            @Override protected void onDraw(Canvas k) {
+              getLocationOnScreen(asal);
+              k.translate(-asal[0], -asal[1]);
+              float w = kotak.width() / n, t = kotak.height();
+              c.setColor(0x66FFFFFF); k.drawRect(kotak, c);
+              c.setTextAlign(Paint.Align.CENTER);
+              c.setColor(0xFF555555); c.setStrokeWidth(2);
+              for (int i = 0; i <= n; i++) k.drawLine(kotak.left + i * w, kotak.top, kotak.left + i * w, kotak.bottom, c);
+              for (int i = 0; i < n; i++) {
+                int nada = nadaPutih(urutan(low) + i);
+                float x = kotak.left + (i + 0.5f) * w;
+                if (i < n - 1 && HITAM[(nada + 1) % 12]) {
+                  c.setColor(0x99000000); k.drawRect(x + w * 0.2f, kotak.top, x + w * 0.8f, kotak.top + t * 0.6f, c);
+                  c.setColor(0xFF00E5FF); k.drawCircle(x + w / 2, kotak.top + t * 0.3f, 6, c);
+                }
+                c.setColor(0xFFD81B60); k.drawCircle(x, kotak.top + t * 0.85f, 6, c);
+                if (nada % 12 == 0) { c.setColor(0xFF000000); c.setTextSize(22); k.drawText(nama(nada), x, kotak.bottom - 6, c); }
+              }
+              c.setColor(0xDD7E57C2);
+              for (float x : new float[]{kotak.left, kotak.right})
+                for (float y : new float[]{kotak.top, kotak.bottom}) k.drawCircle(x, y, 36, c);
+              String[] isi = {"<", (atasNada() - low + 1) + " tuts", ">", "<", "Nada " + nama(low), ">", "Batal", "Simpan", "Piano Hub", "Piano Polos"};
+              for (int i = 0; i < 10; i++) {
+                c.setColor(i == 7 ? 0xFF7E57C2 : 0xEE2B2E3B); k.drawRoundRect(btn[i], 28, 28, c);
+                c.setColor(0xFFFFFFFF); c.setTextSize(34);
+                k.drawText(isi[i], btn[i].centerX(), btn[i].centerY() + 12, c);
+              }
+            }
+          
+            @Override public boolean onTouchEvent(MotionEvent e) {
+              float x = e.getRawX(), y = e.getRawY();
+              int aksi = e.getActionMasked();
+              if (aksi == MotionEvent.ACTION_DOWN) {
+                lx = x; ly = y; pegang = 0;
+                for (int i = 0; i < 10; i++) if (btn[i].contains(x, y)) { tekan(i); return true; }
+                if (Math.hypot(x - kotak.left, y - kotak.top) < 80) pegang = 1;
+                else if (Math.hypot(x - kotak.right, y - kotak.top) < 80) pegang = 2;
+                else if (Math.hypot(x - kotak.left, y - kotak.bottom) < 80) pegang = 3;
+                else if (Math.hypot(x - kotak.right, y - kotak.bottom) < 80) pegang = 4;
+                else if (kotak.contains(x, y)) pegang = 5;
+              } else if (aksi == MotionEvent.ACTION_MOVE) {
+                float dx = x - lx, dy = y - ly;
+                lx = x; ly = y;
+                if (pegang == 5) kotak.offset(dx, dy);
+                if (pegang == 1 || pegang == 3) kotak.left = Math.min(kotak.left + dx, kotak.right - 200);
+                if (pegang == 2 || pegang == 4) kotak.right = Math.max(kotak.right + dx, kotak.left + 200);
+                if (pegang == 1 || pegang == 2) kotak.top = Math.min(kotak.top + dy, kotak.bottom - 100);
+                if (pegang == 3 || pegang == 4) kotak.bottom = Math.max(kotak.bottom + dy, kotak.top + 100);
+              }
+              invalidate();
+              return true;
+            }
+          
+            private void tekan(int i) {
+              if (i == 0) n = Math.max(8, n - 1);
+              if (i == 2) n = Math.min(52, n + 1);
+              if (i == 1) {
+                int j = 0;
+                for (int a = 0; a < preset.length; a++) if (preset[a][0] == n && preset[a][1] == low) j = a + 1;
+                n = preset[j % preset.length][0]; low = preset[j % preset.length][1];
+              }
+              if (i == 3) low = Math.max(21, nadaPutih(urutan(low) - 1));
+              if (i == 5) low = Math.min(72, nadaPutih(urutan(low) + 1));
+              if (i == 7) {
+                float w = kotak.width() / n, t = kotak.height();
+                getSharedPreferences("m", 0).edit().putInt("n", n).putInt("low", low)
+                  .putFloat("x0", kotak.left + w / 2).putFloat("x1", kotak.right - w / 2)
+                  .putFloat("yp", kotak.top + t * 0.85f).putFloat("yh", kotak.top + t * 0.3f).apply();
+                pesan("Area tersimpan");
+              }
+              if (i == 8) { n = 52; low = 21; kotak.set(457, 895, 1902, 1185); }
+            if (i == 9) { n = 52; low = 21; kotak.set(0, 728, 1920, 1196); }
+            if (i == 6 || i == 7) tutupEditor(); else invalidate();
+            }
+          }
 
             @Override public void onAccessibilityEvent(AccessibilityEvent e) {}
             @Override public void onInterrupt() {}
