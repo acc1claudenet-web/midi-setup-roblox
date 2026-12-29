@@ -1,0 +1,427 @@
+name: Buat APK MIDI Tap
+on:
+  push:
+  workflow_dispatch:
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Siapkan proyek Android
+        run: |
+          set -e
+          mkdir -p app/src/main/java/com/shioo/miditap app/src/main/res/xml
+          cat > settings.gradle <<'EOF'
+          pluginManagement { repositories { google(); mavenCentral(); gradlePluginPortal() } }
+          dependencyResolutionManagement { repositories { google(); mavenCentral() } }
+          include ':app'
+          EOF
+          cat > build.gradle <<'EOF'
+          plugins { id 'com.android.application' version '8.5.2' apply false }
+          EOF
+          cat > app/build.gradle <<'EOF'
+          plugins { id 'com.android.application' }
+          android {
+            namespace 'com.shioo.miditap'
+            compileSdk 34
+            defaultConfig { applicationId 'com.shioo.miditap'; minSdk 26; targetSdk 34; versionCode 1; versionName '1.0' }
+          }
+          EOF
+          cat > app/src/main/AndroidManifest.xml <<'EOF'
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+            <uses-feature android:name="android.software.midi" android:required="false"/>
+            <application android:label="MIDI Tap" android:theme="@android:style/Theme.DeviceDefault">
+              <activity android:name=".MainActivity" android:exported="true">
+                <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
+              </activity>
+              <activity android:name=".TestActivity" android:screenOrientation="sensorLandscape"/>
+              <service android:name=".TapService" android:exported="true" android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+                <intent-filter><action android:name="android.accessibilityservice.AccessibilityService"/></intent-filter>
+                <meta-data android:name="android.accessibilityservice" android:resource="@xml/tap"/>
+              </service>
+            </application>
+          </manifest>
+          EOF
+          cat > app/src/main/res/xml/tap.xml <<'EOF'
+          <accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
+            android:accessibilityEventTypes="typeWindowStateChanged"
+            android:accessibilityFeedbackType="feedbackGeneric"
+            android:canPerformGestures="true"/>
+          EOF
+          cat > app/src/main/java/com/shioo/miditap/MainActivity.java <<'EOF'
+          package com.shioo.miditap;
+          import android.app.Activity;
+          import android.content.Intent;
+          import android.os.Bundle;
+          import android.provider.Settings;
+          import android.text.InputType;
+          import android.widget.*;
+
+          public class MainActivity extends Activity {
+            private EditText jumlah;
+            private TextView info;
+            private Switch saklar;
+            private final android.os.Handler ui = new android.os.Handler(android.os.Looper.getMainLooper());
+            private final Runnable detak = new Runnable() {
+              @Override public void run() { cek(); ui.postDelayed(this, 500); }
+            };
+
+            private void cek() {
+              android.media.midi.MidiManager m = (android.media.midi.MidiManager) getSystemService(MIDI_SERVICE);
+              boolean ada = false;
+              if (m != null) for (android.media.midi.MidiDeviceInfo i : m.getDevices()) if (i.getOutputPortCount() > 0) ada = true;
+              boolean layanan = TapService.hidup != null;
+              boolean pas = getSharedPreferences("m", 0).contains("x0");
+              boolean on = getSharedPreferences("m", 0).getBoolean("on", true);
+              saklar.setChecked(on);
+              info.setText((layanan ? "✅ Aksesibilitas aktif" : "❌ Aksesibilitas belum aktif")
+                + (ada ? "
+          ✅ MIDI tersambung" : "
+          ❌ MIDI belum tersambung")
+                + (pas ? "
+          ✅ Sudah kalibrasi" : "
+          ❌ Belum kalibrasi")
+                + (TapService.terakhir < 0 ? "
+          Nada terakhir: -" : "
+          Nada terakhir: nomor " + TapService.terakhir)
+                + (layanan && ada && pas && on ? "
+
+          SIAP DIGUNAKAN" : "
+
+          Belum siap"));
+            }
+            @Override protected void onResume() { super.onResume(); ui.post(detak); }
+            @Override protected void onCreate(Bundle b) {
+              super.onCreate(b);
+              LinearLayout l = new LinearLayout(this);
+              l.setOrientation(LinearLayout.VERTICAL);
+              l.setPadding(48, 48, 48, 48);
+              TextView t = new TextView(this);
+              t.setText("1. Isi jumlah tuts PUTIH yang terlihat di game (61 tuts = 36).\n2. Aktifkan MIDI Tap di Aksesibilitas.\n3. Colok keyboard MIDI, buka Virtual Piano.\n4. Tahan tombol melayang untuk kalibrasi.\nKetuk tombol itu untuk ON/OFF.");
+              jumlah = new EditText(this);
+              jumlah.setInputType(InputType.TYPE_CLASS_NUMBER);
+              jumlah.setText(String.valueOf(getSharedPreferences("m", 0).getInt("n", 36)));
+              Button btn = new Button(this);
+              btn.setText("Buka Aksesibilitas");
+              btn.setOnClickListener(v -> { simpan(); startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)); });
+              Button tes = new Button(this);
+              tes.setText("Tes tombol (tanpa suara)");
+              tes.setOnClickListener(v -> { simpan(); startActivity(new Intent(this, TestActivity.class)); });
+              info = new TextView(this);
+              info.setTextSize(18);
+              info.setPadding(0, 24, 0, 24);
+              saklar = new Switch(this);
+              saklar.setText("MIDI Tap ON/OFF");
+              saklar.setOnClickListener(v -> getSharedPreferences("m", 0).edit().putBoolean("on", saklar.isChecked()).apply());
+              l.addView(info); l.addView(saklar); l.addView(t); l.addView(jumlah); l.addView(btn); l.addView(tes);
+              ScrollView s = new ScrollView(this);
+              s.addView(l);
+              setContentView(s);
+            }
+            private void simpan() {
+              int n = 36;
+              try { n = Integer.parseInt(jumlah.getText().toString()); } catch (NumberFormatException e) {}
+              getSharedPreferences("m", 0).edit().putInt("n", Math.max(8, Math.min(52, n))).apply();
+            }
+            @Override protected void onPause() { ui.removeCallbacks(detak); simpan(); super.onPause(); }
+          }
+          EOF
+          cat > app/src/main/java/com/shioo/miditap/TestActivity.java <<'EOF'
+          package com.shioo.miditap;
+          import android.app.Activity;
+          import android.content.Context;
+          import android.graphics.*;
+          import android.os.Bundle;
+          import android.view.*;
+          import java.util.*;
+
+          public class TestActivity extends Activity {
+            @Override protected void onCreate(Bundle b) {
+              super.onCreate(b);
+              setContentView(new Piano(this));
+            }
+
+            class Piano extends View {
+              private static final String HURUF = "1!2@34$5%6^78*9(0qQwWeErtTyYuiIoOpPasSdDfgGhHjJklLzZxcCvVbBnm";
+              private final Paint c = new Paint(Paint.ANTI_ALIAS_FLAG);
+              private final Set<Integer> turun = new HashSet<>();
+              private final int n = getSharedPreferences("m", 0).getInt("n", 36);
+              Piano(Context x) { super(x); }
+
+              private boolean hitam(int i) { int k = i % 12; return k == 1 || k == 3 || k == 6 || k == 8 || k == 10; }
+
+              private RectF kotak(int i) {
+                int w = 0;
+                for (int j = 0; j < i; j++) if (!hitam(j)) w++;
+                float l = getWidth() / (float) n, atas = getHeight() * 0.35f;
+                if (hitam(i)) return new RectF(w * l - l * 0.3f, atas, w * l + l * 0.3f, atas + getHeight() * 0.38f);
+                return new RectF(w * l, atas, (w + 1) * l, getHeight() * 0.95f);
+              }
+
+              private int total() { return (n - 1) / 7 * 12 + new int[]{0, 2, 4, 5, 7, 9, 11}[(n - 1) % 7] + 1; }
+
+              @Override protected void onDraw(Canvas k) {
+                k.drawColor(0xFF15171F);
+                c.setTextAlign(Paint.Align.CENTER);
+                for (int lapis = 0; lapis < 2; lapis++) for (int i = 0; i < total(); i++) {
+                  if (hitam(i) != (lapis == 1)) continue;
+                  RectF r = kotak(i);
+                  c.setColor(turun.contains(i) ? 0xFFFFB84D : lapis == 1 ? 0xFF222222 : 0xFFF4F0E6);
+                  k.drawRect(r, c);
+                  c.setStyle(Paint.Style.STROKE); c.setColor(0xFF555555); k.drawRect(r, c); c.setStyle(Paint.Style.FILL);
+                  c.setColor(lapis == 1 ? 0xFFFFFFFF : 0xFF333333);
+                  c.setTextSize(r.width() * 0.5f);
+                  if (i < HURUF.length()) k.drawText(HURUF.substring(i, i + 1), r.centerX(), r.bottom - 14, c);
+                }
+                c.setColor(0xFFFFFFFF); c.setTextSize(44);
+                k.drawText("Ditekan: " + turun.size() + " tuts", getWidth() / 2f, getHeight() * 0.2f, c);
+              }
+
+              private int cari(float x, float y) {
+                for (int i = 0; i < total(); i++) if (hitam(i) && kotak(i).contains(x, y)) return i;
+                for (int i = 0; i < total(); i++) if (!hitam(i) && kotak(i).contains(x, y)) return i;
+                return -1;
+              }
+
+              @Override public boolean onTouchEvent(MotionEvent e) {
+                turun.clear();
+                int aksi = e.getActionMasked();
+                if (aksi != MotionEvent.ACTION_UP && aksi != MotionEvent.ACTION_CANCEL)
+                  for (int p = 0; p < e.getPointerCount(); p++) {
+                    if (aksi == MotionEvent.ACTION_POINTER_UP && p == e.getActionIndex()) continue;
+                    int i = cari(e.getX(p), e.getY(p));
+                    if (i >= 0) turun.add(i);
+                  }
+                invalidate();
+                return true;
+              }
+            }
+          }
+          EOF
+          cat > app/src/main/java/com/shioo/miditap/TapService.java <<'EOF'
+          package com.shioo.miditap;
+          import android.accessibilityservice.AccessibilityService;
+          import android.accessibilityservice.GestureDescription;
+          import android.content.SharedPreferences;
+          import android.graphics.Path;
+          import android.graphics.PixelFormat;
+          import android.media.midi.*;
+          import android.os.Handler;
+          import android.os.Looper;
+          import android.view.*;
+          import android.view.accessibility.AccessibilityEvent;
+          import android.widget.*;
+          import java.io.IOException;
+          import java.util.*;
+
+          public class TapService extends AccessibilityService {
+            private static final int[] PUTIH = {0, 0, 1, 1, 2, 3, 3, 4, 4, 5, 5, 6};
+            private static final boolean[] HITAM = {false, true, false, true, false, false, true, false, true, false, true, false};
+            private final Handler ui = new Handler(Looper.getMainLooper());
+            private final LinkedHashSet<Integer> antre = new LinkedHashSet<>();
+            private final Set<Integer> ditekan = new HashSet<>();
+            private Map<Integer, GestureDescription.StrokeDescription> jalan = new HashMap<>();
+            private final Map<Integer, MidiDevice> alat = new HashMap<>();
+            private WindowManager wm;
+            private Button tombol;
+            private View lapisan;
+            private boolean sibuk = false;
+            static TapService hidup;
+            static int terakhir = -1;
+            private MidiManager midi;
+            private MidiManager.DeviceCallback pantau;
+
+            @Override protected void onServiceConnected() {
+              wm = (WindowManager) getSystemService(WINDOW_SERVICE);
+              tombol = new Button(this);
+              hidup = this;
+              tombol.setAlpha(0.8f);
+              tombol.setOnClickListener(v -> { getSharedPreferences("m", 0).edit().putBoolean("on", !aktif()).apply(); antre.clear(); ditekan.clear(); segarkan(); });
+              tombol.setOnLongClickListener(v -> { kalibrasi(); return true; });
+              WindowManager.LayoutParams p = param(-2, -2);
+              p.gravity = Gravity.TOP | Gravity.RIGHT;
+              wm.addView(tombol, p);
+              ui.post(detak);
+              midi = (MidiManager) getSystemService(MIDI_SERVICE);
+              if (midi == null) { pesan("HP ini tidak mendukung MIDI"); return; }
+              pantau = new MidiManager.DeviceCallback() {
+                @Override public void onDeviceAdded(MidiDeviceInfo i) { buka(i); }
+                @Override public void onDeviceRemoved(MidiDeviceInfo i) { tutup(alat.remove(i.getId())); pesan("MIDI dicabut"); }
+              };
+              midi.registerDeviceCallback(pantau, ui);
+              for (MidiDeviceInfo i : midi.getDevices()) buka(i);
+            }
+
+            private final Runnable detak = new Runnable() {
+              @Override public void run() { segarkan(); ui.postDelayed(this, 1000); }
+            };
+
+            private boolean aktif() { return getSharedPreferences("m", 0).getBoolean("on", true); }
+
+            private void segarkan() {
+              boolean ada = !alat.isEmpty(), pas = getSharedPreferences("m", 0).contains("x0");
+              String t = !aktif() ? "OFF" : !ada ? "NO MIDI" : !pas ? "KALIBRASI" : "SIAP";
+              if (!aktif()) { antre.clear(); ditekan.clear(); }
+              tombol.setText(t);
+              tombol.setBackgroundColor(!aktif() ? 0xFFB3261E : t.equals("SIAP") ? 0xFF1E7D32 : 0xFF9A6B00);
+              tombol.setTextColor(0xFFFFFFFF);
+            }
+
+            private WindowManager.LayoutParams param(int w, int h) {
+              return new WindowManager.LayoutParams(w, h, WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN, PixelFormat.TRANSLUCENT);
+            }
+
+            private void pesan(String s) { Toast.makeText(this, s, Toast.LENGTH_SHORT).show(); }
+
+            private void buka(MidiDeviceInfo info) {
+              if (info.getOutputPortCount() == 0) return;
+              midi.openDevice(info, d -> {
+                if (d == null) return;
+                for (int i = 0; i < info.getOutputPortCount(); i++) {
+                  MidiOutputPort port = d.openOutputPort(i);
+                  if (port != null) port.connect(new Penerima());
+                }
+                tutup(alat.put(info.getId(), d));
+                pesan("MIDI tersambung");
+              }, ui);
+            }
+
+            private void tutup(MidiDevice d) { if (d != null) try { d.close(); } catch (IOException e) {} }
+
+            private class Penerima extends MidiReceiver {
+              private int st, n, a;
+              @Override public void onSend(byte[] m, int off, int len, long waktu) {
+                for (int i = off; i < off + len; i++) {
+                  int v = m[i] & 255;
+                  if (v >= 0xF8) continue;
+                  if (v >= 0x80) { st = v < 0xF0 ? v : 0; n = 0; continue; }
+                  if (st == 0) continue;
+                  int jenis = st & 0xF0;
+                  if (jenis == 0xC0 || jenis == 0xD0) continue;
+                  if (n == 0) { a = v; n = 1; continue; }
+                  n = 0;
+                  final int nada = a;
+                  if (jenis == 0x90 && v > 0) ui.post(() -> main(nada));
+                  else if (jenis == 0x80 || jenis == 0x90) ui.post(() -> { ditekan.remove(nada); });
+                }
+              }
+            }
+
+            private void main(int nada) {
+              terakhir = nada;
+              if (!aktif() || lapisan != null) return;
+              ditekan.add(nada);
+              antre.add(nada);
+              if (!sibuk) { sibuk = true; ui.postDelayed(this::kirim, 8); }
+            }
+
+            private float[] posisi(int nada) {
+              SharedPreferences s = getSharedPreferences("m", 0);
+              if (!s.contains("x0")) return null;
+              int n = s.getInt("n", 36);
+              int atas = 36 + (n - 1) / 7 * 12 + new int[]{0, 2, 4, 5, 7, 9, 11}[(n - 1) % 7];
+              if (nada < 36 || nada > atas) return null;
+              int k = nada % 12, wi = (nada - 36) / 12 * 7 + PUTIH[k];
+              float x0 = s.getFloat("x0", 0), lebar = (s.getFloat("x1", 0) - x0) / (n - 1);
+              if (HITAM[k]) return new float[]{x0 + (wi + 0.5f) * lebar, s.getFloat("yh", 0)};
+              return new float[]{x0 + wi * lebar, s.getFloat("yp", 0)};
+            }
+
+            private Path titik(float[] q) {
+              Path p = new Path();
+              p.moveTo(q[0], q[1]);
+              return p;
+            }
+
+            private void kirim() {
+              GestureDescription.Builder g = new GestureDescription.Builder();
+              final Map<Integer, GestureDescription.StrokeDescription> berikut = new HashMap<>();
+              int jumlah = 0;
+              for (Map.Entry<Integer, GestureDescription.StrokeDescription> e : jalan.entrySet()) {
+                int nada = e.getKey();
+                float[] q = posisi(nada);
+                if (q == null) continue;
+                boolean tahan = ditekan.contains(nada) && !antre.contains(nada);
+                GestureDescription.StrokeDescription lanjutan = e.getValue().continueStroke(titik(q), 0, 30, tahan);
+                g.addStroke(lanjutan);
+                jumlah++;
+                if (tahan) berikut.put(nada, lanjutan);
+              }
+              Iterator<Integer> it = antre.iterator();
+              while (it.hasNext() && jumlah < GestureDescription.getMaxStrokeCount()) {
+                int nada = it.next();
+                if (jalan.containsKey(nada)) continue;
+                it.remove();
+                float[] q = posisi(nada);
+                if (q == null || q[0] < 0 || q[1] < 0) continue;
+                GestureDescription.StrokeDescription baru = new GestureDescription.StrokeDescription(titik(q), 0, 30, true);
+                g.addStroke(baru);
+                berikut.put(nada, baru);
+                jumlah++;
+              }
+              if (jumlah == 0) { berhenti(); return; }
+              boolean ok = dispatchGesture(g.build(), new GestureResultCallback() {
+                @Override public void onCompleted(GestureDescription d) { jalan = berikut; kirim(); }
+                @Override public void onCancelled(GestureDescription d) { berhenti(); }
+              }, ui);
+              if (!ok) berhenti();
+            }
+
+            private void berhenti() {
+              jalan = new HashMap<>();
+              antre.clear();
+              sibuk = false;
+            }
+
+            private void kalibrasi() {
+              if (lapisan != null) return;
+              antre.clear();
+              ditekan.clear();
+              final String[] tanya = {"Ketuk tuts PUTIH paling KIRI (bagian bawah)", "Ketuk tuts PUTIH paling KANAN (bagian bawah)", "Ketuk salah satu tuts HITAM"};
+              final float[] x = new float[3], y = new float[3];
+              final int[] langkah = {0};
+              TextView t = new TextView(this);
+              t.setText(tanya[0]);
+              t.setTextSize(20);
+              t.setTextColor(0xFFFFFFFF);
+              t.setBackgroundColor(0x66000000);
+              t.setGravity(Gravity.CENTER_HORIZONTAL);
+              t.setPadding(0, 80, 0, 0);
+              t.setOnTouchListener((v, e) -> {
+                if (e.getAction() != MotionEvent.ACTION_UP) return true;
+                int i = langkah[0]++;
+                x[i] = e.getRawX(); y[i] = e.getRawY();
+                if (i < 2) { t.setText(tanya[i + 1]); return true; }
+                getSharedPreferences("m", 0).edit().putFloat("x0", x[0]).putFloat("x1", x[1])
+                  .putFloat("yp", (y[0] + y[1]) / 2).putFloat("yh", y[2]).apply();
+                wm.removeView(lapisan);
+                lapisan = null;
+                pesan("Kalibrasi tersimpan");
+                return true;
+              });
+              lapisan = t;
+              wm.addView(t, param(-1, -1));
+            }
+
+            @Override public void onAccessibilityEvent(AccessibilityEvent e) {}
+            @Override public void onInterrupt() {}
+            @Override public void onDestroy() {
+              if (midi != null && pantau != null) midi.unregisterDeviceCallback(pantau);
+              for (MidiDevice d : alat.values()) tutup(d);
+              if (tombol != null) wm.removeView(tombol);
+              if (lapisan != null) wm.removeView(lapisan);
+              hidup = null;
+              ui.removeCallbacks(detak);
+              super.onDestroy();
+            }
+          }
+          EOF
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: '8.9' }
+      - run: gradle assembleDebug
+      - uses: actions/upload-artifact@v4
+        with:
+          name: midi-tap-apk
+          path: app/build/outputs/apk/debug/app-debug.apk
